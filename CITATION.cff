@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "AFMPC-MIMO: adaptive TS fuzzy MPC of a coupled three-tank system with advanced population-based solvers"
+type: software
+authors:
+  - family-names: Taieb
+    given-names: Adel
+version: "1.0.0"
+date-released: "2026-12-15"
+license: MIT
+repository-code: "https://github.com/Adel-Taieb/-TS-Fuzzy-MPC-jSO"

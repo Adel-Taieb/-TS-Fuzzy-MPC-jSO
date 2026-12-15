@@ -1,0 +1,7 @@
+{
+  "title": "AFMPC-MIMO: adaptive TS fuzzy MPC of a coupled three-tank system with advanced population-based solvers",
+  "upload_type": "software",
+  "creators": [{"name": "Taieb, Adel"}],
+  "license": "MIT",
+  "description": "MATLAB and Python code, LaTeX sources and generated tables accompanying the simulation study of a MIMO adaptive Takagi-Sugeno fuzzy MPC compared across nine population-based solvers."
+}
