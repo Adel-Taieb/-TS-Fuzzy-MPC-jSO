@@ -1,0 +1,28 @@
+\begin{table}[t]\centering\small
+\caption{Sensitivity (L-SHADE--PSOCS, warm start, 5 noise seeds, one parameter varied at a time): IAE summed over both outputs [m\,s], pump-increment RMSI [V] (mean of the two pumps), computation time median/95th percentile [ms]. Defaults in bold: $R=0.02$, $N_u=3$, $N_p=20$, NFE$=800$, $c=4$.}
+\label{tab:sens}
+\resizebox{\linewidth}{!}{\begin{tabular}{lccccc}\toprule
+Configuration & IAE S1 & RMSI S1 & IAE S3 & RMSI S3 & $T_c$ med/p95 \\ \midrule
+\textbf{R $=$ 0.02} & 8.02 & 0.26 & 8.68 & 0.25 & 134 / 176 \\
+R $=$ 0.05 & 8.19 & 0.17 & 8.74 & 0.19 & 132 / 163 \\
+R $=$ 0.10 & 8.36 & 0.14 & 9.06 & 0.16 & 132 / 163 \\
+R $=$ 0.20 & 8.54 & 0.13 & 9.22 & 0.14 & 132 / 164 \\
+\midrule
+Nu $=$ 2 & 8.28 & 0.28 & 8.86 & 0.26 & 131 / 164 \\
+\textbf{Nu $=$ 3} & 8.02 & 0.26 & 8.68 & 0.25 & 132 / 164 \\
+Nu $=$ 5 & 8.01 & 0.22 & 8.51 & 0.22 & 134 / 163 \\
+\midrule
+Np $=$ 10 & 8.13 & 0.27 & 8.80 & 0.27 & 75 / 97 \\
+\textbf{Np $=$ 20} & 8.02 & 0.26 & 8.68 & 0.25 & 132 / 174 \\
+Np $=$ 30 & 7.98 & 0.25 & 8.39 & 0.26 & 191 / 245 \\
+\midrule
+NFE $=$ 200 & 8.60 & 0.19 & 9.13 & 0.21 & 30 / 44 \\
+NFE $=$ 400 & 8.19 & 0.20 & 8.76 & 0.22 & 64 / 88 \\
+\textbf{NFE $=$ 800} & 8.02 & 0.26 & 8.68 & 0.25 & 134 / 178 \\
+NFE $=$ 1600 & 8.03 & 0.29 & 8.57 & 0.27 & 276 / 333 \\
+\midrule
+c $=$ 1 & 8.65 & 0.19 & 10.03 & 0.18 & 85 / 121 \\
+c $=$ 2 & 7.95 & 0.21 & 8.63 & 0.22 & 99 / 140 \\
+\textbf{c $=$ 4} & 8.02 & 0.26 & 8.68 & 0.25 & 133 / 180 \\
+c $=$ 6 & 8.43 & 0.29 & 8.88 & 0.30 & 166 / 221 \\
+\bottomrule\end{tabular}}\end{table}

@@ -1,0 +1,14 @@
+SDP: logdet X=-11.824, min eig of all LMI blocks=1.84e-05, trace P=76.4
+Omega={x^T P x<=1}: max output deviation [mm] = [137.9 368.6]
+vertex spectral radius of A_i+B_i L: [np.float64(0.974), np.float64(0.965), np.float64(0.972), np.float64(0.966)]  open loop: [np.float64(0.99), np.float64(0.986), np.float64(0.988), np.float64(0.984)]
+decrease matrix, 30000 random convex weights: max eigenvalue = -2.58e-03 (must be <0)
+shifted-candidate decrease J_shift <= J - l: 4000 candidates, 0 violations, max gap -1.85e-08
+counter-test (law increments not penalised): 4000 candidates, 343 violations of J_shift <= J - l
+equilibrium pump voltages per rule [V]:
+ [[4.91 4.32]
+ [4.82 4.  ]
+ [4.6  4.29]
+ [4.82 3.74]] 
+ spread per pump [V]: [0.3  0.58]
+steady output offset per frozen rule [mm]: [[3.5, 10.3], [1.1, 3.5], [6.2, 7.7], [0.3, 10.6]]
+random rule switching, max |output deviation| [mm]: [2.  4.4]

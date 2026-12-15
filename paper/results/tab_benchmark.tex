@@ -1,0 +1,28 @@
+\begin{table*}[t]\centering\scriptsize
+\caption{Mean error $f-f^\star$ over 25 runs, $D=10$, budget $2000\,D$ evaluations (best per row in bold).}
+\label{tab:bench10}
+\resizebox{\textwidth}{!}{\begin{tabular}{lccccccccc}\toprule
+Function & PSO & CS & GWO & HHO & CMA-ES (IPOP) & L-SHADE & jSO & PSOCS & LSHADE-PSOCS \\ \midrule
+Rot. high-cond. elliptic & 5.07e+05 & 1.70e+06 & 7.92e+05 & 6.17e+06 & 1.60e+04 & 1.92e-04 & \textbf{1.32e-05} & 3.37e+06 & 1.35e+03 \\
+Rot. Rosenbrock & 8.27e+00 & 3.19e+00 & 1.20e+01 & 1.40e+02 & 1.25e+00 & 2.32e-04 & \textbf{5.39e-05} & 1.03e+02 & 1.59e-01 \\
+Rot. Rastrigin & 1.24e+01 & 3.89e+01 & 1.07e+01 & 3.02e+01 & \textbf{3.14e+00} & 4.96e+00 & 5.58e+00 & 1.61e+01 & 5.53e+00 \\
+Rot. Ackley & 7.59e-01 & 1.09e+01 & 2.21e+00 & 1.60e+01 & \textbf{0} & 3.37e-09 & \textbf{0} & 1.12e+01 & \textbf{0} \\
+Rot. Griewank & 1.82e-01 & 1.74e-01 & 6.44e-01 & 1.63e+01 & \textbf{0} & 1.52e-02 & 1.78e-02 & 5.44e+00 & 1.03e-02 \\
+Rot. Schwefel 1.2 & 8.24e-04 & 1.62e+02 & 3.09e+02 & 4.72e+03 & \textbf{0} & \textbf{0} & \textbf{0} & 1.53e+03 & \textbf{0} \\
+Rot. Levy & 2.15e-02 & 5.95e+00 & 1.70e-01 & 2.08e+00 & \textbf{0} & \textbf{0} & \textbf{0} & 2.03e+00 & 1.82e-02 \\
+Rot. Weierstrass-like & 1.02e+00 & 5.53e+00 & 1.93e+00 & 7.84e+00 & 6.07e-01 & 1.87e-03 & \textbf{6.67e-04} & 4.99e+00 & 3.67e-01 \\
+\bottomrule\end{tabular}}\end{table*}
+\begin{table*}[t]\centering\scriptsize
+\caption{Mean error $f-f^\star$ over 25 runs, $D=30$, budget $2000\,D$ evaluations (best per row in bold).}
+\label{tab:bench30}
+\resizebox{\textwidth}{!}{\begin{tabular}{lccccccccc}\toprule
+Function & PSO & CS & GWO & HHO & CMA-ES (IPOP) & L-SHADE & jSO & PSOCS & LSHADE-PSOCS \\ \midrule
+Rot. high-cond. elliptic & 8.62e+06 & 2.84e+07 & 9.13e+06 & 1.24e+08 & 7.02e+04 & 5.66e+03 & \textbf{5.09e+03} & 4.78e+07 & 3.40e+04 \\
+Rot. Rosenbrock & 1.19e+02 & 1.82e+02 & 1.39e+02 & 2.07e+03 & 9.63e+00 & 4.02e+01 & 3.08e+01 & 7.55e+02 & \textbf{2.65e-02} \\
+Rot. Rastrigin & 6.95e+01 & 2.25e+02 & 8.82e+01 & 1.47e+02 & \textbf{1.43e+01} & 4.02e+01 & 3.90e+01 & 9.71e+01 & 2.78e+01 \\
+Rot. Ackley & 1.62e+00 & 2.09e+01 & 7.88e+00 & 1.84e+01 & \textbf{0} & 3.54e-07 & 6.30e-08 & 1.60e+01 & \textbf{0} \\
+Rot. Griewank & 3.92e-02 & 3.25e+00 & 2.98e+00 & 4.24e+01 & \textbf{0} & \textbf{0} & \textbf{0} & 1.87e+01 & 9.86e-04 \\
+Rot. Schwefel 1.2 & 1.51e+03 & 1.46e+04 & 3.36e+03 & 1.53e+04 & \textbf{0} & 1.91e-05 & 1.39e-04 & 9.65e+03 & 1.79e-06 \\
+Rot. Levy & 1.20e+00 & 4.89e+01 & 2.71e+00 & 1.63e+01 & \textbf{0} & \textbf{0} & \textbf{0} & 9.63e+00 & 6.40e-01 \\
+Rot. Weierstrass-like & 1.08e+01 & 3.00e+01 & 1.09e+01 & 2.96e+01 & 6.59e-02 & \textbf{3.19e-02} & 4.24e-02 & 2.06e+01 & 1.65e+00 \\
+\bottomrule\end{tabular}}\end{table*}

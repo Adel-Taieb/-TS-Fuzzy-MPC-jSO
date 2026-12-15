@@ -1,0 +1,327 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb,amsthm,bm}
+\usepackage{booktabs,multirow,siunitx}
+\usepackage{graphicx,subcaption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+% ---- convenience macros ----
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\tbd}[1][TBD]{\textcolor{red}{\textbf{[#1]}}}
+\usepackage{xcolor}
+\newcommand{\todo}[1]{\textcolor{red}{[\textbf{TODO:} #1]}}
+\newcommand{\vect}[1]{\bm{#1}}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\tr}{tr}
+\newtheorem{proposition}{Proposition}
+\newtheorem{assumption}{Assumption}
+\newtheorem{remark}{Remark}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+
+\title{Adaptive Takagi--Sugeno Fuzzy MIMO Model Predictive Control\\ with a Hybrid L-SHADE--PSOCS Optimizer:\\ Application to a Coupled Three-Tank System}
+\author{Adel Taieb\thanks{Corresponding author. E-mail: adel2taieb@gmail.com}\ \textsuperscript{a}\\[2pt]
+Hichem Salhi\textsuperscript{b}\quad Abdelkader Chaari\textsuperscript{a}\\[4pt]
+{\small \textsuperscript{a}University of Tunis, ENSIT, Laboratory of Industrial Systems and}\\ {\small Renewable Energies Engineering, Tunis, Tunisia}\\
+{\small \textsuperscript{b}University of Tunis El Manar, Faculty of Sciences of Tunis,}\\ {\small Laboratory Analysis, Design and Control of Systems, Tunis, Tunisia}}
+\date{\small DRAFT --- red items must be completed before submission}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Model predictive control (MPC) of coupled multivariable nonlinear processes needs a model that stays accurate under drift and an optimizer that returns a good constrained control sequence within the sampling period. This paper extends the adaptive Takagi--Sugeno (TS) fuzzy MPC solved by the Particle Swarm--Cuckoo Search (PSOCS) algorithm from single-input single-output to multi-input multi-output (MIMO) plants. We propose an adaptive TS-MIMO model (Gustafson--Kessel antecedents; recursive least squares with variable forgetting, dead zone and covariance bounding), a constrained increment-form MPC suited to population-based solvers, a hybrid optimizer, L-SHADE--PSOCS, with a warm start, and nominal LMI-based terminal ingredients. Nine optimizers, including CMA-ES, L-SHADE and jSO, are compared on a rotated benchmark and embedded in the same controller on a simulated coupled three-tank system parametrized from a laboratory unit (two pumps, three scenarios, ten noise seeds). The proposed optimizer outperforms PSO, CS, GWO, HHO and PSOCS on the benchmark but ranks behind CMA-ES and jSO (and behind L-SHADE in $D=10$). In closed loop it is statistically tied on tracking error with these three and with a local SQP solver, has a $4$--$7\%$ lower IAE than PSO and GWO and a $13$--$18\%$ lower IAE than CS, HHO and PSOCS, and needs less than $0.45$ s per step, whereas the SQP solver reaches $5.5$ s. An ablation with paired noise seeds shows that online adaptation is the dominant ingredient ($13$--$17\%$ lower IAE in tracking scenarios, $51\%$ under a leak with pump degradation), that the TS structure helps under drift ($14\%$) but not in every scenario, and that the benefit of the coupled model over two decentralised loops grows with the coupling between the tanks: at most $2.3\%$ with the links of the laboratory unit, $6$--$8\%$ when their section is tripled
+\end{abstract}
+
+\noindent\textbf{Keywords:} Model predictive control; Takagi--Sugeno fuzzy model; MIMO systems; evolutionary optimization; differential evolution; particle swarm; cuckoo search; adaptive identification; three-tank system.
+
+%==============================================================================
+\section{Introduction}\label{sec:intro}
+Model predictive control (MPC) handles multivariable systems with input and output constraints by repeatedly solving a finite-horizon optimal control problem and applying the first move \cite{camacho2007,mayne2000}. For nonlinear plants, the prediction model is often a fuzzy Takagi--Sugeno (TS) model \cite{takagi1985,tanaka2001}, which represents a nonlinear map as a convex blend of local linear models. Online adaptation of the TS consequents \cite{angelov2004,dovzan2011} makes it possible to follow slowly varying dynamics, but the resulting optimization problem is, in general, non-convex because of the membership-dependent prediction and of the constraint set. Population-based optimizers are an attractive way to solve it without gradients; PSO, ACO, CS and their hybrids have been embedded in fuzzy MPC \cite{bououden2015,taieb2022}.
+
+In \cite{taieb2022}, an adaptive fuzzy MPC solved by the hybrid PSOCS algorithm was proposed and validated on a single tank of a three-tank bench (SISO). Three limitations prevent a direct use of this scheme on industrial multivariable processes:
+\begin{enumerate}
+\item the decision vector grows as $m N_u$ and cross-couplings between channels make the landscape ill-conditioned, which penalizes optimizers with fixed, hand-tuned parameters;
+\item the optimizer is restarted from random individuals at every sampling instant, which wastes most of the evaluation budget, whereas consecutive MPC problems are strongly correlated;
+\item the stability conditions are stated as assumptions and are not verified, and no argument connects them with a stochastic, sub-optimal solver.
+\end{enumerate}
+
+\paragraph{Contributions.}
+\begin{description}
+\item[C1 -- Adaptive TS-MIMO model.] Coupled dynamics are captured by $c$ local MIMO ARX models with ellipsoidal (Gustafson--Kessel) antecedents. The consequents are adapted by a weighted RLS with variable forgetting, dead-zone, rule freezing and a trace bound (\cref{sec:model}).
+\item[C2 -- MIMO AFMPC for population-based solvers.] The control problem is posed in increment form with per-channel rate/magnitude limits and output limits, using a repair operator so that any bound-constrained metaheuristic can be plugged in (\cref{sec:mpc}).
+\item[C3 -- L-SHADE--PSOCS.] A self-adaptive hybrid optimizer with MPC-oriented components: shifted warm start, linear population reduction and opposition-based restart under a strict evaluation/time budget (\cref{sec:opt}).
+\item[C4 -- Guarantees.] LMI-based terminal cost/controller/set for the identified TS model and a feasible-decrease argument showing that elitism and warm start preserve the Lyapunov decrease despite optimizer randomness (\cref{sec:stab}).
+\end{description}
+The scheme is validated on the CEC benchmark suite with Wilcoxon and mean-rank statistics, and on a two-pump coupled three-tank bench with step tracking, simultaneous opposite steps, leakage and pump degradation (\cref{sec:exp}).
+
+\paragraph{Related work and positioning.}
+TS-based MPC with LMI-designed terminal ingredients is well established for \emph{offline} fuzzy models and convex solvers (QP/SDP), whereas metaheuristic MPC rarely comes with guarantees. On the optimization side, two families coexist in the literature, and we compare with both.
+
+\emph{Metaheuristics most used in applications.} In the recent review of metaheuristic MPC for motor drives, PSO is the most frequently used optimizer, followed by DE, GA, GWO, WOA and CS, with the recurring warning that their extra computation delays the control response \cite{wang2025mpcreview}. Among algorithms published since 2019, Harris Hawks Optimization (HHO) is the most cited, with about $11\,300$ citations in November 2024 \cite{dokeroglu2024}. The novelty of many such algorithms is however contested: GWO, moth-flame, WOA, firefly and bat algorithms have been shown to be PSO variants, and the antlion optimizer an evolution-strategy variant, differing mainly by their metaphor \cite{camacho2022}.
+
+\emph{Algorithms that win numerical-optimization competitions.} Success-history differential evolution (SHADE) variants won most CEC single-objective competitions since L-SHADE \cite{tanabe2014} won in 2014; jSO ranked second in 2017 \cite{brest2017}, NL-SHADE-RSP won in 2021, EA4eigN100 in 2022 and L-SRTDE in 2024 \cite{novak2026,stanovov2024}, the main non-DE winner being a CMA-ES hybrid (HS-ES) in 2018 \cite{novak2026}. A 2025 comparative study ranks L-SRTDE first on the CEC'24 benchmark in all dimensions, ahead of RDE, jSO and L-SHADE \cite{brest2025}. It has also been observed that the introduction of dense rotation matrices in the CEC suites in 2014 penalized coordinate-dependent methods such as PSO and GA \cite{novak2026}; this motivates testing PSO and CS against rotation-invariant methods on the coupled MIMO cost landscape, where the decision variables of the two pumps interact.
+
+\emph{Positioning with respect to earlier work.} MIMO TS-fuzzy MPC with an evolutionary component is not new: \cite{taieb2017} use adaptive PSO to tune the \emph{weights} of the objective function of a MIMO TS-fuzzy MPC whose model is identified by weighted recursive least squares, \cite{taeib2021} combine a constrained cuckoo search with TS fuzzy models for predictive control, and \cite{bououden2015} use ant colony optimization to tune the parameters of an RST controller inside an adaptive fuzzy MPC. In these works the metaheuristic tunes parameters; in \cite{taieb2022} and in the present paper it solves the receding-horizon problem itself. Cuckoo search, used in \cite{taieb2022}, has moreover been analyzed as containing no new ideas with respect to evolution strategies \cite{camacho2022cs}, which motivates comparing it with CMA-ES. Other recent TS-fuzzy MPC studies pursue different goals. Some reduce the online load, by approximating the nominal system with a linear time-varying model \cite{li2026} or by moving the optimisation offline into a lookup table searched in a receding-horizon cache \cite{hu2022cache}. Others learn the model from data: \cite{alcala2022} learn an evolving TS model online and embed it in an MPC with a moving-horizon estimator for autonomous driving, and \cite{huang2025gif} couple excitation design, identification and MPC for complex industrial systems; none of these uses population-based solvers or a MIMO tank process. Fuzzy rules are also used to adapt MPC weights rather than to model the plant \cite{liu2024}, and TS-fuzzy MPC is applied in vehicle control \cite{wang2025}. Fuzzy modelling, predictive control and PSO are also combined for fault-tolerant control of wind turbines \cite{elhouti2026}. Population-based solvers inside MPC are also used outside fuzzy MPC: differential evolution for the nonlinear MPC of a motor drive on a GPU \cite{kozubik2021}, PSO for constrained fuzzy predictive control \cite{aitsahed2015}, real-time evolutionary algorithms for constrained predictive control \cite{fravolini2008}, consensus-based particle optimisation \cite{borghi2023}, and, in robotics, sampling-based MPC, whose convergence and covariance design have recently been analysed \cite{yi2024covo}. On the three-tank benchmark itself, \cite{kortela2022} compare a linear MPC with a PI controller on a real pilot, \cite{aboelhassan2020} design an MPC-based PID controller on a MIMO three-tank system, and \cite{salighe2024} treat the three-tank unit as coupled SISO subsystems with model-free adaptive control, which is the decentralised view that our coupling study (\cref{sec:exp}) puts to the test. In a web search (no access to Scopus or Web of Science was available, so this is not a systematic review), we did not find studies of CMA-ES, L-SHADE or jSO as real-time solvers of the control sequence of an adaptive MIMO TS-fuzzy MPC with warm start; to the best of our reading, this combination is what is new here.
+
+\paragraph{Organization.} \Cref{sec:problem} states the problem, \cref{sec:model} the adaptive model, \cref{sec:mpc} the controller, \cref{sec:opt} the optimizer, \cref{sec:stab} the guarantees, \cref{sec:exp} the experiments; \cref{sec:disc} discusses them and \cref{sec:conc} concludes.
+
+%==============================================================================
+\section{Problem statement}\label{sec:problem}
+\subsection{Coupled three-tank process}
+Let $h_1,h_2,h_3$ be the levels of tanks $T_1,T_3,T_2$ connected in series ($T_1\!\rightarrow\!T_3\!\rightarrow\!T_2$), pumps $P_1,P_2$ feed $T_1,T_2$ with flows $Q_{in,i}=k_p\,f_p(V_i)$, where $f_p$ is the measured pump characteristic (a degree-7 polynomial on $2.5$--$9$~V, with a dead zone below $2.3$~V). With section $A$, discharge coefficients $\mu$ and orifice sections $s$:
+\begin{align}
+A\dot h_1 &= Q_{in,1}-Q_{13}-Q_{10}-Q_{\ell},\nonumber\\
+A\dot h_3 &= Q_{13}-Q_{32},\label{eq:plant}\\
+A\dot h_2 &= Q_{in,2}+Q_{32}-Q_{20},\nonumber
+\end{align}
+with $Q_{ab}=\mu_{ab}s_{ab}\,\mathrm{sign}(h_a-h_b)\sqrt{2g|h_a-h_b|}$, outlet flows $Q_{i0}=\mu_i s_n\sqrt{2gh_i}$ and an optional leak $Q_\ell=s_\ell\sqrt{2gh_1}$. The controlled outputs are $y=[h_1\;h_2]^\top$ and the inputs $u=[V_1\;V_2]^\top$. The two channels interact through $h_3$, so that decentralized SISO controllers ignore the coupling that the MIMO design exploits.
+
+\subsection{Control objective}
+Track a reference $r(k)\in\R^2$ while satisfying
+\begin{equation}\label{eq:constraints}
+u_{\min}\le u(k)\le u_{\max},\qquad \Delta u_{\min}\le \Delta u(k)\le\Delta u_{\max},\qquad 0\le y(k)\le h_{\max},
+\end{equation}
+with the nonlinear plant \eqref{eq:plant} unknown to the controller (only input--output data are available), a sampling period $T_s$, and a hard computation-time budget $T_c<T_s$ per step.
+
+%==============================================================================
+\section{Adaptive TS-MIMO model (C1)}\label{sec:model}
+\subsection{Model structure}
+Let $\varphi(k)=[y_1(k\!-\!1),y_1(k\!-\!2),y_2(k\!-\!1),y_2(k\!-\!2),u_1(k\!-\!1),u_1(k\!-\!2),u_2(k\!-\!1),u_2(k\!-\!2),1]^\top\in\R^{9}$ (normalized by $y_s$, $u_s$) and $z(k)=[y_1(k\!-\!1),y_2(k\!-\!1)]^\top$ the premise vector. Rule $R_i$ ($i=1,\dots,c$): \emph{if $z$ is $F_i$ then} $y(k)=\Theta_i^\top\varphi(k)$, $\Theta_i\in\R^{9\times2}$. The model output is
+\begin{equation}\label{eq:ts}
+\hat y(k)=\sum_{i=1}^{c}w_i\big(z(k)\big)\,\Theta_i^\top\varphi(k),\qquad \sum_i w_i=1,\; w_i\ge0 .
+\end{equation}
+Equivalently, in ARX form $y(k{+}1)=\sum_i w_i\,[A_{1,i}y(k)+A_{2,i}y(k{-}1)+B_{1,i}u(k)+B_{2,i}u(k{-}1)+c_i]$ with $A_{\cdot,i},B_{\cdot,i}\in\R^{2\times2}$, which is the form used for prediction and for the LMI design in \cref{sec:stab}.
+
+\subsection{Antecedents: Gustafson--Kessel clustering}
+The SISO paper used Gaussian memberships learned by FCM with a spherical metric. In the MIMO case the clusters in the $(h_1,h_2)$ plane are elongated along the coupling direction, hence we use the Gustafson--Kessel (GK) algorithm: with cluster covariance $F_i=\sum_l \mu_{il}^\eta (z_l-v_i)(z_l-v_i)^\top/\sum_l\mu_{il}^\eta$ and norm matrix $M_i=(\rho_i\det F_i)^{1/n}F_i^{-1}$,
+\begin{equation}
+d_{il}^2=(z_l-v_i)^\top M_i(z_l-v_i),\quad
+\mu_{il}=\Big[\sum_{j=1}^{c}\big(d_{il}^2/d_{jl}^2\big)^{\frac1{\eta-1}}\Big]^{-1},\quad
+v_i=\frac{\sum_l\mu_{il}^\eta z_l}{\sum_l\mu_{il}^\eta}.
+\end{equation}
+The same expression evaluated at a new $z$ gives the normalized weights $w_i(z)$. The consequents are initialized by one global least-squares problem on the stacked regressor $[w_1\varphi^\top,\dots,w_c\varphi^\top]$, which is preferable to independent local fits when the rules overlap strongly.
+
+\subsection{Online adaptation of the consequents}
+Antecedents are frozen online; for each rule the stacked regressor $\psi_i(k)=w_i(z(k))\varphi(k)$ is used with the global error $e(k)=y(k)/y_s-\hat y(k)$:
+\begin{align}
+K_i&=\frac{P_i\psi_i}{\lambda(k)+\psi_i^\top P_i\psi_i},\quad
+\Theta_i\leftarrow\Theta_i+K_i e^\top,\quad
+P_i\leftarrow\frac{1}{\lambda(k)}\big(P_i-K_i\psi_i^\top P_i\big),\label{eq:rls}\\
+\lambda(k)&=\max\Big\{\lambda_{\min},\;1-(1-\lambda_{\min})\min\big[1,(\|e\|/e_\sigma)^2\big]\Big\}.\label{eq:lambda}
+\end{align}
+Three safeguards, absent from \cite{taieb2022}, address the classical failure modes of RLS in closed loop: (i) a \emph{dead-zone} $\|e\|<\epsilon_{dz}$ (set to twice the normalized noise level) suspends the update; (ii) rules with $w_i<w_{\min}$ are \emph{frozen} to avoid drift of non-excited local models; (iii) $\tr P_i$ is \emph{bounded} to prevent covariance wind-up in steady state. The forgetting factor falls toward $\lambda_{\min}$ only when the prediction error is large, i.e., when the plant has actually changed.
+
+\begin{algorithm}[t]
+\caption{TS-MIMO identification and adaptation}\label{alg:id}
+\begin{algorithmic}[1]
+\State \textbf{Offline:} excite both pumps with multilevel random-hold signals; build $\varphi(k)$, $z(k)$.
+\State Run GK clustering on $\{z(k)\}$ $\Rightarrow v_i,M_i$; compute $w_i(z(k))$.
+\State Solve the global LS problem for $\{\Theta_i\}$; set $P_i$ from the inverse information matrix (re-opened by a factor).
+\State \textbf{Online, at each $k$:} measure $y(k)$; compute $e(k)$; if $\|e\|\ge\epsilon_{dz}$ update $\Theta_i,P_i$ by \eqref{eq:rls}--\eqref{eq:lambda} for rules with $w_i\ge w_{\min}$; bound $\tr P_i$.
+\end{algorithmic}
+\end{algorithm}
+
+%==============================================================================
+\section{MIMO adaptive fuzzy MPC (C2)}\label{sec:mpc}
+\subsection{Prediction and cost}
+At time $k$, with $x(k)=[y(k);y(k{-}1);u(k{-}1)]$, the decision variable is the increment sequence $\vect{\Delta U}=[\Delta u(k),\dots,\Delta u(k{+}N_u{-}1)]\in\R^{mN_u}$ ($m=2$), and
+\begin{equation}\label{eq:cost}
+J(\vect{\Delta U})=\sum_{j=1}^{N_p}\|\hat y(k{+}j|k)-y_r(k{+}j)\|_{Q}^2+\sum_{j=0}^{N_u-1}\|\Delta u(k{+}j|k)\|_{R}^2+\|x(k{+}N_p|k)-x_r\|_{P}^2+\rho\,\Phi_y ,
+\end{equation}
+where signals are normalized by $y_s,u_s$, $Q=\diag(q_1,q_2)$, $R=\diag(r_1,r_2)$, $y_r$ is a first-order reference trajectory $y_r(k{+}j)=r+(y(k)-r)\alpha^j$, $\Phi_y=\sum_j\|[\hat y-h_{\max}]_+\|^2+\|[-\hat y]_+\|^2$ is a soft output-limit penalty, and the terminal term is active only in the guaranteed variant of \cref{sec:stab}. Predictions $\hat y(k{+}j|k)$ iterate \eqref{eq:ts} with the weights re-evaluated along the predicted trajectory; for $j>N_u$ the input is held (basic variant) or generated by the terminal law (guaranteed variant).
+
+\subsection{Constraint handling for population-based solvers}
+Metaheuristics natively handle only bound constraints. Increments are box-bounded by the decision-variable bounds $[\Delta u_{\min},\Delta u_{\max}]$; the cumulative input is \emph{repaired}: $u(k{+}j)=\mathrm{clip}\big(u(k{+}j{-}1)+\Delta u(k{+}j),u_{\min},u_{\max}\big)$ and the cost uses the \emph{effective} increments. This guarantees that every evaluated candidate is input-feasible by construction (no penalty tuning for input limits), and the soft penalty acts only on output limits.
+
+\subsection{Receding-horizon law}
+Only $\Delta u^\star(k)$ is applied, $u(k)=u(k{-}1)+\Delta u^\star(k)$, the model is updated by \cref{alg:id}, and the optimization is repeated at $k{+}1$.
+
+%==============================================================================
+\section{L-SHADE--PSOCS optimizer (C3)}\label{sec:opt}
+\subsection{Motivation}
+In \cite{taieb2022}, the PSOCS update is $x_{ij}\leftarrow x_{ij}+\delta\,s\,\mathcal N(0,1)+(1-\delta)\big[r_1(P_{best}-x)+r_2(G_{best}-x)\big]$ with $s=0.01\,\text{L\'evy}(\beta)\odot(x-G_{best})$ and fixed $(\delta,p_\alpha,\beta)$. Its strengths are fast local convergence and L\'evy escapes; its limitations are fixed parameters and the absence of a population-wide scale adaptation. L-SHADE \cite{tanabe2014} provides the complementary properties (parameter adaptation from success history, archive-based diversity, shrinking population). The proposed hybrid assigns each component to the role where it is strongest.
+
+\subsection{Algorithm}
+Let $N$ be the current population size (initially $N_0$) and $\mathrm{NFE}$ the number of evaluations consumed out of the budget $\mathrm{NFE}_{\max}$.
+
+\paragraph{Global exploration (non-elite individuals).} Current-to-$p$best/1/bin with external archive $\mathcal A$:
+\begin{equation}\label{eq:de}
+v_i=x_i+F_i(x_{pbest}-x_i)+F_i(x_{r_1}-\tilde x_{r_2}),\qquad \tilde x_{r_2}\in\text{population}\cup\mathcal A,
+\end{equation}
+with $F_i\sim\mathrm{Cauchy}(M_F[r_i],0.1)$, $CR_i\sim\mathcal N(M_{CR}[r_i],0.1)$, $r_i$ uniform in $\{1..H\}$ and memories $M_F,M_{CR}$ updated by the weighted Lehmer/arithmetic means of successful parameters (weights proportional to the cost improvement).
+
+\paragraph{Local exploitation (elite individuals).} The best $\lceil\kappa N\rceil$ individuals (with $\kappa=0.2$) are updated by the PSOCS rule with a decaying L\'evy weight and a small decaying local Gaussian term
+\begin{align}
+x_i&\leftarrow x_i+\delta(t)\big[0.01\,\mathrm{L\acute evy}(\beta)\odot(x_i-G)\odot\xi+\sigma(t)\odot\zeta\big]+(1-\delta(t))\big[r_1(P-x_i)+r_2(G-x_i)\big],\label{eq:psocs}\\
+\delta(t)&=\delta_0+(\delta_{end}-\delta_0)\tfrac{\mathrm{NFE}}{\mathrm{NFE}_{\max}},\qquad \sigma(t)=0.02\,(1-\tfrac{\mathrm{NFE}}{\mathrm{NFE}_{\max}})^2(u_b-l_b),\nonumber
+\end{align}
+with $\xi,\zeta\sim\mathcal N(0,I)$, $G$ the current best and $P$ a random elite individual (a proxy for the personal best, since selection below is greedy). These individuals are excluded from the success-history update so as not to bias $(M_F,M_{CR})$.
+
+\paragraph{Selection, population reduction, restart.} Trial vectors replace parents greedily (ties accepted); replaced parents enter $\mathcal A$ (capacity $2.6N$). The population shrinks linearly from $N_0$ to $N_{\min}$ as $N=\mathrm{round}\big[(N_{\min}-N_0)\mathrm{NFE}/\mathrm{NFE}_{\max}+N_0\big]$. If the incumbent does not improve for $G_s$ generations, the worst half is replaced by its \emph{opposites} $l_b+u_b-x$ whenever they are better (opposition-based learning).
+
+\paragraph{MPC-specific features.} (i) \emph{Warm start}: the initial population contains the previous solution shifted by one step and completed by the terminal-law increment, zero, and Gaussian perturbations of the shifted solution; the remaining individuals are random. (ii) \emph{Budgets}: the loop stops on $\mathrm{NFE}_{\max}$ or on a wall-clock budget $T_{\max}<T_s$. (iii) \emph{Elitism}: the incumbent is never discarded, hence the returned cost is no larger than that of any warm-start individual.
+
+\begin{algorithm}[t]
+\caption{L-SHADE--PSOCS (one MPC step)}\label{alg:opt}
+\begin{algorithmic}[1]
+\Require cost $J$, bounds, budget $\mathrm{NFE}_{\max}$, warm-start set $X_0$
+\State Initialize population with $X_0$ + random; opposition-based initialization; $M_F,M_{CR}\leftarrow0.5$; $\mathcal A\leftarrow\emptyset$
+\While{budget not exhausted}
+  \State sort by cost; sample $F_i,CR_i$; build trials: DE \eqref{eq:de} + binomial crossover for non-elite, PSOCS \eqref{eq:psocs} for elite
+  \State evaluate all trials in one vectorized batch; greedy selection; update $\mathcal A$ and $(M_F,M_{CR})$ from DE successes
+  \If{stagnation $\ge G_s$} opposition-based replacement of the worst half \EndIf
+  \State linear population-size reduction
+\EndWhile
+\State \Return best individual $\Delta U^\star$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Computational cost}
+One evaluation of $J$ costs $O(N_p\,c\,n_\theta m)$ operations ($n_\theta=9$) and is vectorized over the population; the total cost per sampling instant is bounded by $\mathrm{NFE}_{\max}$ evaluations \emph{independently of the optimizer}, which allows a fair comparison with equal budgets and a deterministic worst-case bound on $T_c$ for a given hardware.
+
+%==============================================================================
+\section{Closed-loop guarantees (C4)}\label{sec:stab}
+The stability analysis of \cite{taieb2022} postulated linear feedback, a diffeomorphism and a triangular structure (Assumptions~1--3) without verifying them. We replace it by a terminal-ingredient construction on the identified model, plus an argument covering the stochastic solver. The statements concern the \emph{nominal} TS closed loop; model mismatch is addressed by the online adaptation and assessed experimentally. The construction was checked numerically on the identified model (\cref{sec:numcheck}); this check led to corrections of a first version, listed there.
+
+\subsection{LMI design of terminal cost, controller and set}
+With $x=[y;y(k{-}1);u(k{-}1)]\in\R^6$ and input $u\in\R^2$ (normalized, deviations from $(x_r,u_r)$), the local models are $x^+=A_ix+B_iu$ (affine terms dropped; see assumption (A1) below). Let $E=[0\ 0\ I_2]$, so that $u(k{-}1)=Ex$, and $Q_y=\diag(Q,0_{4})$. In the guaranteed variant the cost is
+\begin{equation}\label{eq:Jg}
+J=\sum_{j=1}^{N_p}\|y_j-r\|_Q^2+\sum_{j=0}^{N_p-1}\|\Delta u_j\|_R^2+\|x_{N_p}-x_r\|_P^2 ,
+\end{equation}
+where $\Delta u_j$, $j\ge N_u$, are the increments produced by the terminal law $u=u_r+L(x-x_r)$ (dual mode); they are penalised but are not decision variables. Under the law, $\Delta u=(L-E)x$. Find $X\succ0$ and $Y$ such that, for every rule $i=1,\dots,c$,
+\begin{equation}\label{eq:lmi}
+\Xi_i=\begin{bmatrix}X&F_i^\top&(Q_y^{1/2}F_i)^\top&(R^{1/2}(Y-EX))^\top\\ \star&X&0&0\\ \star&\star&I&0\\ \star&\star&\star&I\end{bmatrix}\succeq0,\qquad F_i=A_iX+B_iY,
+\end{equation}
+and such that, for each pump $r$, $\begin{bmatrix}\bar u_r^2&Y_r\\ Y_r^\top&X\end{bmatrix}\succeq0$ and $\begin{bmatrix}\bar\delta_r^2&(Y-EX)_r\\ \star&X\end{bmatrix}\succeq0$, where $\bar u$ is the normalized margin between the operating input and the pump limits and $\bar\delta$ the normalized increment limit. We maximize $\log\det X$ (largest terminal set). Then $P=X^{-1}$ and $L=YX^{-1}$ satisfy, for every convex weight vector $w$ and $A_{cl}(w)=\sum_iw_i(A_i+B_iL)$,
+\begin{equation}\label{eq:lyap}
+A_{cl}(w)^\top(P+Q_y)A_{cl}(w)+(L-E)^\top R(L-E)-P\preceq0 ,
+\end{equation}
+because, by a Schur complement, \eqref{eq:lmi} is equivalent to \eqref{eq:lyap} for $w=e_i$ and the Schur form is affine in $A_{cl}$, hence in $w$. With a single gain $L$ the vertex conditions are therefore exact; the pairwise relaxation of Tuan et al.\ \cite{tuan2001}, which is needed when the gain depends on the rule (PDC), is not required. The terminal set is $\Omega=\{x:x^\top Px\le1\}$, on which $|Lx|\le\bar u$ and $|(L-E)x|\le\bar\delta$.
+
+\begin{proposition}[Nominal stability]\label{prop:stab}
+Assume that (A1) $x_r$ is an equilibrium of every local model under $u_r$; the plant coincides with \eqref{eq:ts}; \eqref{eq:lmi} and the input conditions are feasible; the input beyond the control horizon is generated by the terminal law; and $x(k{+}N_p|k)\in\Omega$ is enforced. If at every $k$ the applied sequence is feasible and $J(k{+}1)\le J_{\mathrm{shift}}(k{+}1)$, with $J_{\mathrm{shift}}$ the cost of the shifted sequence completed with the terminal-law move, then $J(k{+}1)\le J(k)-\ell(k)$ with $\ell(k)=\|y(k{+}1)-r\|_Q^2+\|\Delta u(k)\|_R^2$, and $x(k)\to x_r$.
+\end{proposition}
+\emph{Proof sketch.} The shifted candidate keeps the moves $\Delta u_1,\dots,\Delta u_{N_u-1}$, takes as its last decision the law move that the original sequence applied at step $N_u$, and then applies the law. Because $\{x^\top Px\le1\}$ is invariant under the law by \eqref{eq:lyap}, and the input conditions hold on it, the candidate is feasible (recursive feasibility). The difference of costs is $J_{\mathrm{shift}}-J=-\ell(k)+\big[\|y_{N_p+1}\|_Q^2+\|\Delta u_{N_p}\|_R^2+x_{N_p+1}^\top Px_{N_p+1}-x_{N_p}^\top Px_{N_p}\big]$, and the bracket is $\le0$ by \eqref{eq:lyap} with $x=x_{N_p}$ and $w=w(z)$, the premise-dependent weights at that state. Summing $J(k{+}1)\le J(k)-\ell(k)$ gives $\ell\to0$, hence $y\to r$ and $\Delta u\to0$, so $x\to x_r$ by (A1). \qed
+
+\subsection{Compatibility with a stochastic solver}
+The proposition needs only \emph{feasible decrease}, not optimality. The warm start of \cref{sec:opt} inserts the shifted (completed) sequence into the initial population and the optimizer is elitist, hence the returned cost satisfies $J(k{+}1)\le J_{\mathrm{shift}}(k{+}1)$ \emph{by construction}, whatever the random seeds. \begin{remark}\label{rem:soft}Output limits and the terminal set are implemented as penalties; the formal result therefore holds when the returned sequence is feasible, which is monitored (counter of terminal-set and output violations) rather than assumed. An exact penalty ($\ell_1$) or a feasibility rule (Deb) can make it unconditional.\end{remark}
+
+\subsection{Numerical verification on the identified model}\label{sec:numcheck}
+We solved the SDP of \eqref{eq:lmi} on the four local models of the identified TS model of \cref{sec:exp} (design point $h=(0.25,0.20)$~m, pump margins $2.3$ and $1.8$~V to the $[2.5,9]$~V range, $|\Delta u|\le1$~V, $Q=I$, $R=0.02I$), with YALMIP (\texttt{lmi\_terminal\_design.m}) and, independently, with a barrier method in Python (\texttt{verify\_terminal\_ingredients.py} of the code archive), which gives a slightly smaller optimum ($\log\det X=-11.82$ against $-11.75$ with YALMIP) and otherwise the same design. The values below are those of the YALMIP solution; the checks (iii)--(iv) were run on the Python solution. Results:
+(i) the design is feasible, with closed-loop spectral radii $0.965$--$0.974$ at the four vertices (open loop $0.984$--$0.990$) and $\operatorname{tr}P=75$;
+(ii) the set $\Omega$ admits output deviations up to $138$~mm on $h_1$ and $371$~mm on $h_2$, which covers the reference steps of the scenarios;
+(iii) the largest eigenvalue of \eqref{eq:lyap} is negative for $30\,000$ random convex weight vectors;
+(iv) the inequality $J_{\mathrm{shift}}\le J-\ell$ of \cref{prop:stab} holds on $4000$ random candidate sequences simulated with the premise-dependent weights re-evaluated along the predicted trajectory ($0$ violations), whereas it is violated on $343$ of $4000$ when the law-generated increments are not penalised, as in the basic cost \eqref{eq:cost}.
+Three corrections of the first version of this section follow from this check: the stage cost of the terminal design was expressed on the absolute input and not on the increment used by the controller; the law-generated increments were not penalised; and the pairwise LMIs were redundant. A first design that minimised $\operatorname{tr}P$ also gave a terminal set of only $\pm4$~mm, comparable to the measurement noise, hence the maximum-volume objective.
+
+\emph{Limit of assumption (A1).} The four local models do not share an equilibrium: for the same output, the equilibrium pump voltages differ across rules by $0.30$~V and $0.58$~V (pump 1 and 2). With the affine terms of the identified model, convergence to $x_r$ is thus not exact: the terminal-law loop settles at output offsets of $0.3$--$10.6$~mm for a frozen rule and below $4.2$~mm under random rule switching, i.e. an ultimate bound of the order of the measurement noise ($3$~mm). Proposition~1 should therefore be read as a nominal result under (A1), and as practical stability for the identified model.
+
+\subsection{Scope and limitations}
+The LMIs are computed in deviation coordinates around a design operating point, so the terminal set $\Omega$ is local; for wide reference changes the terminal ingredients should be scheduled with $r$. We do not implement scheduling here: the guarantees are claimed only in a neighbourhood of the design point, and the closed-loop tests of \cref{sec:exp} are the evidence for larger reference changes.
+
+%==============================================================================
+\section{Experimental study}\label{sec:exp}
+\subsection{Optimizer benchmark}
+\paragraph{Compared optimizers.} \Cref{tab:algs} lists the nine optimizers. They cover (i) the two methods of the original study (PSO, CS), (ii) two popular recent swarm methods (GWO, HHO), (iii) the competition lineage (CMA-ES with IPOP restarts, L-SHADE, jSO), and (iv) PSOCS and the proposed L-SHADE--PSOCS. All are implemented in a common MATLAB framework with the same call interface and exact evaluation counting, so that the budget is identical. L-SHADE and jSO are re-implementations of the published descriptions; the final results should be cross-checked against the authors' code. The CEC'24 winners L-SRTDE and RDE \cite{stanovov2024,brest2025} are not yet included. They are not part of this comparison, which is a limitation of the present study.
+
+\begin{table}[t]\centering\small
+\caption{Compared optimizers (group, reference, initial population size $N_0$).}\label{tab:algs}
+\begin{tabular}{llll}\toprule
+Group & Algorithm & Reference & $N_0$\\\midrule
+Baseline & PSO & \cite{kennedy1995} & $\max(30,3D)$\\
+ & CS & \cite{yang2009} & $\max(30,3D)$\\
+Popular & GWO & \cite{mirjalili2014} & $\max(30,3D)$\\
+ & HHO & \cite{heidari2019} & $\max(30,3D)$\\
+CEC lineage & CMA-ES (IPOP) & \cite{hansen2001,auger2005} & $4+\lfloor3\ln D\rfloor$, doubled at restarts\\
+ & L-SHADE & \cite{tanabe2014} & $18D$\\
+ & jSO & \cite{brest2017} & $\mathrm{round}(25\ln D\sqrt D)$\\
+Own & PSOCS & \cite{taieb2022} & $\max(30,3D)$\\
+ & L-SHADE--PSOCS (proposed) & this paper & $\max(30,3D)$\\\bottomrule\end{tabular}\end{table}
+
+\paragraph{Protocol.} All optimizers receive the same evaluation budget $\mathrm{NFE}_{\max}=2000D$ and each uses its own recommended initial population size (\cref{tab:algs}), because imposing one population size would penalize algorithms designed with population reduction or restarts. The benchmark consists of eight shifted and rotated functions (elliptic, Rosenbrock, Rastrigin, Ackley, Griewank, Schwefel 1.2, Levy, Weierstrass-like) with $D\in\{10,30\}$ and $25$ independent runs; error values $f-f^\star$ below $10^{-8}$ are set to $0$. The official CEC-2017 suite \cite{awad2017} is not used in this version. Statistics: mean and standard deviation, mean ranks with the Friedman test, and a Wilcoxon rank-sum test at $5\%$ of every algorithm versus the proposed one \cite{derrac2011}. In the MPC loop all population-based methods start from $30$ individuals (CMA-ES keeps its default $\lambda$) and share $\mathrm{NFE}_{\max}=800$. Hyper-parameters are listed in \cref{tab:params}. The benchmark is a self-contained set of classical shifted and rotated functions; results on the official suite may differ.
+
+\input{results/tab_ranks.tex}
+The Friedman test is significant in both dimensions (\cref{tab:ranks}). The proposed method ranks fourth in $D=10$ (behind jSO, L-SHADE and CMA-ES) and third in $D=30$ (behind CMA-ES and jSO, and marginally ahead of L-SHADE, $2.69$ versus $2.75$), and in both dimensions ahead of PSO, GWO, CS, HHO and PSOCS. It is therefore competitive with the competition-grade solvers on this suite, not better than them. Per-function mean errors are given in \cref{app:bench}.
+
+\subsection{Three-tank MIMO bench}
+\paragraph{Plant and data.} The bench is the laboratory three-tank unit of \cite{salhi_thesis}: three identical tanks ($0.12\times0.12\times0.55$~m, section $S=0.0144$~m$^2$) connected in series ($T_1\!-\!T_3\!-\!T_2$) by pipes of section $2\cdot10^{-5}$~m$^2$, two DC pumps feeding $T_1$ and $T_2$ through an 8-bit PWM stage (supply $9$~V, TIP121 transistor), three HY-SRF05 ultrasonic level sensors and an Arduino~Uno interfaced to MATLAB, with $T_s=1$~s. The pump characteristic is the degree-7 polynomial measured on $2.5$--$9$~V (flow $1.7\cdot10^{-5}$ to $1.9\cdot10^{-4}$~m$^3$/s). The single-tank step responses of that bench give static gains of $0.056$--$0.072$~m/V and time constants of $61$--$76$~s, which reveals a strong nonlinearity (pump curve and square-root outflow) and motivates the TS model. The simulated plant of \cref{sec:exp} uses these values; the outlet coefficient ($c=\mu s=5\cdot10^{-5}$~m$^2$) is fitted to the steady states of that study, and the sensor noise ($\sigma=3$~mm) is read from its measurements. All results of this paper are simulated; the experimental validation on the physical bench is left to a separate study. Identification data: $3000$ samples of multilevel random-hold excitation; validation on a fresh data set (multi-step open-loop RMSE up to $N_p$).
+
+\paragraph{Controller settings.} $N_p=20$, $N_u=3$, $Q=\diag(1,1)$, $R=\diag(0.02,0.02)$, $T_s=\SI{1}{s}$, pump limits $[0,9]\,$V, $|\Delta u|\le1$ V, $c=4$ rules, equal budget $\mathrm{NFE}_{\max}=800$ and population $30$ for all optimizers.
+
+\paragraph{Scenarios.} S1: sequential steps on $h_1$ then $h_2$; S2: simultaneous opposite steps (coupling test); S3: S1 with a leak on $T_1$ and a $15\%$ loss of pump gain (drift).
+
+\paragraph{Compared methods.} AFMPC solved by each optimizer of \cref{tab:algs} (cold start), by the warm-started variants of CMA-ES, jSO and L-SHADE--PSOCS (proposed), which separates the benefit of the warm start from that of the algorithm, and by a local-NLP reference (SQP, with the pump limits imposed as linear inequalities on the cumulative increments). The model-related ablation (\cref{tab:ablation}) uses L-SHADE--PSOCS with warm start and compares: TS with and without online adaptation, a single linear ARX model ($c=1$) with and without adaptation, and a \emph{decentralised} variant made of two SISO TS models (no cross-regressors, one independent RLS per output, same premise variables); since $Q$ and $R$ are diagonal and the pump limits are box constraints, minimising the joint cost for the decentralised model is equivalent to two separate SISO MPCs.
+
+\paragraph{Indicators.} IAE, ISE, ITAE per output, overshoot, $2\%$ settling time, RMSI per pump, mean/max/95th-percentile computation time $T_c$, number of constraint violations; mean over $10$ noise seeds (paired in the ablation), with Wilcoxon rank-sum tests in the ablation.
+
+\subsection{Results}
+\paragraph{Model quality.} \Cref{tab:model} compares the multi-step prediction RMSE of the linear, FCM-TS and GK-TS models.
+\begin{table}[t]\centering\small
+\caption{Open-loop prediction RMSE [mm] on validation data (horizon $h$ in samples).}\label{tab:model}
+\input{results/tab_model.tex}\end{table}
+The three models are indistinguishable in open loop ($3.7$--$3.9$ mm at $h=1$, $6.2$--$7.3$ mm at $h=10$ and $9.6$--$11.4$ mm at $h=20$): the one-step error is limited by the measurement noise ($\sigma=3$ mm), and the differences between models at longer horizons are below one millimetre. On this plant and operating range the nonlinearity seen by the identification data is moderate, so the benefit of the TS structure cannot be shown by prediction accuracy alone. We therefore assess it in closed loop (\cref{tab:ablation}).
+
+\paragraph{Closed-loop performance.} \Cref{fig:cl} shows tracking, inputs and computation time for the three scenarios; \Cref{tab:mpc1} reports the indicators (ten noise seeds, $600$ s).
+\begin{figure}[t]\centering
+\includegraphics[width=.95\linewidth,height=.38\textheight,keepaspectratio]{figs/closed_loop_S1.pdf}\\[2pt]
+\includegraphics[width=.95\linewidth,height=.38\textheight,keepaspectratio]{figs/closed_loop_S2.pdf}
+\caption{Closed-loop responses (first noise seed) for S1 (top) and S2 (bottom): levels with reference (dashed black), pump voltages and computation time $T_c$ (axis clipped at $1$ s). The SQP reference (light blue, dashed) has the largest and most irregular computation time.}\label{fig:cl}\end{figure}
+\begin{figure}[t]\centering
+\includegraphics[width=.95\linewidth,height=.38\textheight,keepaspectratio]{figs/closed_loop_S3.pdf}
+\caption{Closed-loop response in S3 (leak on $T_1$ at $t=250$ s, $15\%$ loss of pump gain at $t=400$ s).}\label{fig:cl3}\end{figure}
+\input{results/tab_mpc.tex}
+All optimizers track the references without overshoot; the pumps saturate at $9$ V during the large steps ($h_1$ rises in about $50$ s, which is the physical limit, not a tuning limit), and the $3$ mm measurement noise makes the pump voltages chatter by about $\pm1$ V. The Friedman test over the $30$ scenario/seed blocks is significant ($p<10^{-44}$) and the methods fall into three groups. (i) The best group contains the warm-started L-SHADE--PSOCS (mean rank $3.7$, best mean IAE in S1 and S2), warm jSO ($4.0$), warm CMA-ES ($4.5$), jSO, CMA-ES, cold L-SHADE--PSOCS, L-SHADE and the SQP reference. Their mean IAEs lie within $7.94$--$8.07$ in S1, $10.33$--$10.66$ in S2 and $8.44$--$8.63$ in S3; against the proposed warm-started method no difference is significant in S1 and S3 (rank-sum $p>0.05$), and in S2 the differences, at most $3\%$, are significant only for cold CMA-ES, cold L-SHADE and SQP ($p=0.017$, $0.021$, $0.011$). The proposed hybrid is therefore nominally best but not significantly better than jSO or CMA-ES, and warm start does not change the IAE significantly. (ii) PSO and GWO are significantly less accurate than the proposed method: their IAE is higher by $7.0\%$ and $7.3\%$ in S1, $4.2\%$ and $5.7\%$ in S2 and $3.8\%$ and $5.0\%$ in S3 ($p\le0.006$). (iii) CS, HHO and PSOCS are $15$--$22\%$ worse in all scenarios ($p=1.8\cdot10^{-4}$ in S1). The pump-increment RMSI is dominated by the measurement noise: it is $0.25$--$0.28$ V for the proposed method and for most methods, GWO is lowest ($0.23$--$0.25$ V, significantly below the proposed method, $p\le0.014$), CS is highest ($0.45$--$0.47$ V, about $1.8$ times larger), and the difference with PSO ($6\%$ lower, $p=0.009$ in S3; $8\%$ in S1, $p=0.014$; not significant in S2) is small. We therefore do not claim smoother actions than the competing optimizers other than CS. The median computation time is $59$--$63$ ms for PSO, CS and GWO, $91$ ms for PSOCS, $131$--$147$ ms for the DE family, about $205$ ms for CMA-ES and about $380$ ms for SQP; the mean $95$th percentile of the metaheuristics is below $270$ ms and their longest step over all runs is $0.43$ s, i.e.\ always below $T_s=1$ s. The SQP reference, which fails in none of the scenarios of this plant, is as accurate as the best group ($8.05$, $10.66$, $8.59$) but its $95$th percentile is $0.77$--$0.87$ s and its longest step is $5.5$ s, above the sampling period, whereas the metaheuristics have a fixed evaluation budget.
+
+\paragraph{Ablation of the model components.} \Cref{tab:ablation} isolates the contribution of online adaptation, of the TS structure and of the MIMO coupling, with the same solver, budget and noise seeds in all variants.
+\input{results/tab_ablation.tex}
+\emph{Online adaptation} reduces the IAE by $17.4\%$ (S1), $12.7\%$ (S2) and $50.6\%$ (S3) compared with the same TS model frozen after identification. The large gain in S3 shows that the incremental form alone does not reject the leak and the pump-gain loss: the IAE after the leak ($t\ge250$ s) is $3.47$ for the full model and $11.7$ for the frozen TS model. It has a cost: the pump-increment RMSI rises from $0.16$--$0.18$ V to $0.26$--$0.27$ V, because the estimator also follows the measurement noise. \emph{The TS structure}, compared with a linear ARX model with the same adaptation, reduces the IAE by $7.8\%$ in S1 and $13.9\%$ in S3 (IAE after the leak $3.47$ against $4.26$), but not in S2, where the linear adaptive model is $5.2\%$ better ($9.92$ against $10.44$). Frozen, the two structures are equivalent in S2 and S3. \emph{The MIMO coupling}: with the links of the laboratory unit the coupled model is only $1.5\%$ better than the decentralised adaptive design in S1, $2.3\%$ better in S3 and $3.6\%$ worse in S2 (the first two differences are statistically significant, $p=0.04$ and $0.005$, but small); frozen, the decentralised models are $2$--$3\%$ worse. The coupling through the $2\cdot10^{-5}$ m$^2$ links is weak compared with the outlet flows, so two independent loops lose little. To see when the coupled model pays off, we repeated the comparison with the section of the links multiplied by $k_c$ (\cref{tab:coupling}). With $k_c=3$ the coupled model has a $6.2\%$, $5.6\%$ and $7.6\%$ lower IAE in S1, S2 and S3 (all $p<0.001$), including S2, where it was worse at $k_c=1$. With $k_c=10$ the comparison is not informative: the references of the scenarios, which keep a level difference of up to $0.2$ m between $T_1$ and $T_2$, would require a steady flow through the links of about $1.4\cdot10^{-4}$ m$^3$/s on top of the outlet flow, i.e.\ more than the pump can deliver ($1.9\cdot10^{-4}$ m$^3$/s) or a negative pump flow, so the IAE is dominated by unreachable references ($27$--$38$ against $8$--$12$) and the decentralised model is $3.5$--$5.3\%$ better. The study therefore covers two feasible configurations, and the claim is limited to them: the benefit of the coupled model increases with the coupling between the tanks, from about $2\%$ to $6$--$8\%$ when the section of the links is tripled; whether it keeps increasing for stronger but still reachable couplings was not tested. \input{results/tab_coupling.tex}
+Overall, adaptation is the dominant ingredient; the TS structure matters under drift, and the coupled model matters when the tanks are strongly coupled.
+
+\paragraph{Sensitivity.} \Cref{tab:sens} varies one parameter at a time around the default tuning (S1 and S3, five paired seeds).
+\input{results/tab_sensitivity.tex}
+\emph{Weight $R$}: raising $R$ from $0.02$ to $0.2$ reduces the pump-increment RMSI by $50\%$ in S1 and $43\%$ in S3 and increases the IAE by $6.5\%$ and $6.2\%$; $R=0.1$ halves the RMSI for $+4\%$ IAE. The residual input chatter can thus be reduced at a moderate price in tracking error. \emph{Budget}: $\mathrm{NFE}_{\max}=200$ costs $7\%$ (S1) and $5\%$ (S3) of IAE, $400$ costs $2\%$ and $1\%$, and $1600$ brings nothing over $800$, while $T_c$ grows linearly with the budget ($30$, $64$, $134$, $276$ ms); with warm start the controller therefore saturates at about $800$ evaluations per sampling instant. \emph{Horizons}: $N_u=5$ is as good as or better than $N_u=3$ ($-0.1\%$ and $-2.0\%$) with a lower RMSI, and $N_u=2$ is $2$--$3\%$ worse; $N_p=10$ costs $1.4\%$ in both scenarios and halves the computation time ($75$ vs $132$ ms), and $N_p=30$ gains $0.5\%$ and $3.4\%$ at $191$ ms. These are one-at-a-time variations; combinations were not tested. \emph{Number of rules}: $c=1$ (linear) costs $7.9\%$ in S1 and $15.5\%$ in S3 ($10.03$ vs $8.68$), $c=2$ is as good as $c=4$ ($7.95$ and $8.63$ vs $8.02$ and $8.68$) with a lower computation time ($99$ vs $133$ ms), and $c=6$ is $5\%$ and $2\%$ worse; the benefit of the fuzzy structure appears with two rules on this plant, in agreement with the ablation.
+
+\begin{table}[t]\centering\small
+\caption{Hyper-parameters of the compared optimizers.}\label{tab:params}
+\begin{tabular}{lp{0.72\linewidth}}\toprule Algorithm & Settings\\\midrule
+PSO & $w:0.9\!\to\!0.4$, $c_1=c_2=2$, $v_{\max}=0.2(u_b-l_b)$\\
+CS & $p_a=0.25$, $\beta=1.5$, $\alpha=1.3$\\
+GWO \cite{mirjalili2014} & $a$ decreasing linearly from $2$ to $0$\\
+HHO \cite{heidari2019} & $E_1=2(1-t/T)$, L\'evy $\beta=1.5$\\
+CMA-ES (IPOP) & $\sigma_0=0.3\,\overline{(u_b-l_b)}$, default $c_c,c_s,c_1,c_\mu$ of the tutorial \cite{hansen2016}, population doubled at each restart\\
+L-SHADE \cite{tanabe2014} & $N_{\min}=4$, $H=6$, $p=0.11$, archive $2.6N$\\
+jSO \cite{brest2017} & $N_{\min}=4$, $H=5$, $p:0.125\!\to\!0.25$, archive $1.0N$, weighted mutation factor, last memory cell fixed at $0.9$, $M_F^{init}=0.3$, $M_{CR}^{init}=0.8$\\
+PSOCS \cite{taieb2022} & $p_\alpha=0.25$, $\beta=1.5$, $\delta=0.8$\\
+L-SHADE--PSOCS & $H=6$, archive $2.6N$, $N_{\min}=6$, $\kappa=0.2$, $\delta:0.8\!\to\!0.2$, $\beta=1.5$, $G_s=8$, OBL on\\\bottomrule\end{tabular}\end{table}
+\emph{Note on jSO.} The constants of jSO are those of the original paper \cite{brest2017}: $N_{\mathrm{init}}=25\ln(D)\sqrt D$, $N_{\min}=4$, $H=5$, initial $M_F=0.3$ and $M_{CR}=0.8$, last memory cell $0.9$, $F_w=0.7F,\,0.8F,\,1.2F$ for the first $20\%$, $40\%$ and the rest of the budget, $CR\ge0.7$ (resp.\ $0.6$) during the first $25\%$ (resp.\ $50\%$), $F\le0.7$ during the first $60\%$, archive rate $1$. The direction of variation of $p$ is ambiguous in that paper: Eq.~(1) increases $p$ from $0.125$ to $0.25$, whereas the text of Section~IV states that it decreases. We follow Eq.~(1); a public reimplementation follows the text. We ran both variants on the benchmark ($25$ runs, $D\in\{10,30\}$): the mean errors differ significantly (rank-sum, $5\%$) in $3$ of the $16$ function--dimension cases, in both directions (elliptic, $D=10$, favouring the increasing $p$; Ackley and Schwefel~1.2, $D=30$, favouring the decreasing $p$), by absolute amounts below $10^{-4}$, and the ranking of the proposed method is unchanged in both dimensions (the mean rank of jSO moves from $2.19$ to $2.06$ in $D=10$ and is unchanged in $D=30$). The conclusions therefore do not depend on this choice. We did not have access to the authors' code.
+
+%==============================================================================
+\section{Discussion}\label{sec:disc}
+\paragraph{Optimizers.} On the rotated benchmark (\cref{tab:ranks}) the proposed L-SHADE--PSOCS is clearly better than CS, GWO, HHO and PSOCS ($8/8$ functions in both dimensions) and than PSO ($7/8$ in $D=10$, $8/8$ in $D=30$), which is the relevant comparison for the SISO study that used PSO and CS. It does not beat the state of the art: jSO, L-SHADE and CMA-ES have lower mean ranks in $D=10$, and CMA-ES and jSO in $D=30$, and in $D=30$ the proposed method loses $3/8$ to $4/8$ functions against each of them. We therefore do not claim a better general-purpose optimizer; the evidence supports a competitive one that is much better than the swarm baselines. In closed loop the proposed hybrid with warm start has the best mean rank of the thirteen methods ($3.7$) but is statistically tied with jSO, CMA-ES, L-SHADE and a local SQP solver on tracking error; it is $4$--$7\%$ more accurate than PSO and GWO and $13$--$18\%$ more accurate than CS, HHO and PSOCS, at about twice the computation time of PSO ($131$ vs $63$ ms median). The practical argument is not the hybrid itself but the family: any competition-grade population method with a fixed evaluation budget reaches the accuracy of a local NLP solver with a bounded computing time (SQP: up to $5.5$ s), and the choice among them can be made on computing time (CMA-ES $\approx205$ ms, DE family $\approx140$ ms). The pump activity does not discriminate between the methods, except for CS. The warm start did not change the IAE significantly; the budget study of \cref{tab:sens} suggests that about $800$ evaluations per step are enough, but we have not measured how many evaluations a cold start would need to reach the same cost. \paragraph{Model.} Adaptation is the component that matters under drift; the TS structure helps under drift, and the MIMO coupling is worth little with the narrow links of the laboratory unit ($\le2.3\%$) but $6$--$8\%$ when their section is tripled; a coupled model is therefore justified for configurations with stronger coupling, not for this unit as it stands. The plant is a simulation parametrized from a laboratory unit, with an outlet coefficient fitted to steady states and an assumed sensor noise. \paragraph{Limits.} (i) All results are in simulation. (ii) The stability result is nominal (under assumption (A1), which the identified model satisfies only approximately, \cref{sec:numcheck}); the terminal ingredients were verified numerically offline and were not activated in the closed-loop experiments. (iii) All comparisons use ten noise seeds on one plant and three scenarios. (iv) Real-time margins ($T_c\le0.45$ s on a desktop computer) must be re-measured on the target hardware. (v) The benchmark is a built-in rotated set of eight functions, not the CEC-2017 suite. Future work includes the experimental bench, stronger-coupled configurations, the multi-objective formulation (Pareto front between tracking and control effort) and larger $m$.
+
+\section{Conclusion}\label{sec:conc}
+We extended adaptive fuzzy MPC based on PSOCS to coupled MIMO plants with an adaptive TS-MIMO model, a repair-based constraint handling, a self-adaptive L-SHADE--PSOCS optimizer with MPC-specific warm start, and nominal LMI-based terminal ingredients. On a simulated coupled three-tank system parametrized from a laboratory unit, online adaptation reduced the tracking error by $13$--$17\%$ in tracking scenarios and by $51\%$ under a leak with pump degradation; the TS structure helped under drift ($14\%$) but not in every scenario, and the coupled model gained at most $2.3\%$ over a decentralised design with the links of the laboratory unit, and $6$--$8\%$ with links of triple section. With ten noise seeds, the competition-grade optimizers (CMA-ES, L-SHADE, jSO and the proposed hybrid) are statistically tied with each other and with a local SQP solver on tracking error, $4$--$7\%$ better than PSO and GWO and $13$--$18\%$ better than CS, HHO and PSOCS, with a computation time below $0.45$ s per step against up to $5.5$ s for SQP. The proposed hybrid outperforms PSO, CS, GWO, HHO and PSOCS on the benchmark but does not outperform CMA-ES, jSO or L-SHADE. Future work: experimental validation on the bench, stronger-coupled configurations, robust/ISS guarantees under model error, multi-objective solvers and embedded targets.
+
+\section*{Declaration of competing interest}
+The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\appendix
+\section{Per-function benchmark results}\label{app:bench}
+\input{results/tab_benchmark.tex}
+
+\section{Reproducibility}
+Code (MATLAB): \texttt{test\_optimizers.m} checks every optimizer (budget, bounds, consistency); \texttt{run\_all.m} reproduces identification, benchmark, closed-loop tests and all tables/figures of \cref{sec:exp}; random seeds are fixed in the scripts; \texttt{verify\_terminal\_ingredients.py} reproduces the numerical verification of \cref{sec:numcheck} from the identified model. \todo{Deposit the code and data in a public repository and cite its DOI.}
+
+\bibliographystyle{unsrtnat}
+\bibliography{refs}
+\end{document}
